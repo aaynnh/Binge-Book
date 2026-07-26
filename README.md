@@ -29,6 +29,18 @@ npm install
 npm run web
 ```
 
+For a clean lockfile-based install, use:
+
+```bash
+npm ci
+```
+
+Start Expo for native development:
+
+```bash
+npm start
+```
+
 ## Web Build
 
 ```bash
@@ -50,6 +62,18 @@ EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
 EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
+Only these variable names should be documented or committed. Do not commit real `.env` values.
+
+## Verification
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build:web
+```
+
+There is no automated test suite configured yet.
+
 ## Netlify Deployment
 
 Build command:
@@ -63,3 +87,15 @@ Publish directory:
 ```txt
 dist
 ```
+
+`netlify.toml` sets Netlify's Node version to 22 and redirects all routes to `/index.html` for Expo Router.
+
+## Handoff Documentation
+
+For Claude Code or a new human developer, read:
+
+- `PROJECT_HANDOFF.md`
+- `ARCHITECTURE.md`
+- `DECISIONS.md`
+- `TESTING.md`
+- `MIGRATION_MANIFEST.md`
