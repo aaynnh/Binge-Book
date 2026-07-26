@@ -1,7 +1,10 @@
+import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const logoMark = require("../../assets/images/bingebook-logo-mark.png");
 
 export default function HomeScreen() {
   return (
@@ -11,10 +14,7 @@ export default function HomeScreen() {
       <View style={styles.topGlow} />
 
       <View style={styles.topBrand}>
-        <View style={styles.logoMark}>
-          <View style={styles.logoPageLeft} />
-          <View style={styles.logoPageRight} />
-        </View>
+        <Image contentFit="contain" source={logoMark} style={styles.logoMark} />
         <Text style={styles.brandName}>BingeBook</Text>
       </View>
 
@@ -77,32 +77,12 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   logoMark: {
-    alignItems: "center",
-    backgroundColor: "#FFFAF0",
-    borderRadius: 18,
-    flexDirection: "row",
     height: 54,
-    justifyContent: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.25,
     shadowRadius: 28,
     width: 54,
-  },
-  logoPageLeft: {
-    backgroundColor: "#0B1F3A",
-    borderRadius: 6,
-    height: 27,
-    marginRight: 3,
-    transform: [{ skewY: "-9deg" }],
-    width: 11,
-  },
-  logoPageRight: {
-    backgroundColor: "#173C69",
-    borderRadius: 6,
-    height: 27,
-    transform: [{ skewY: "9deg" }],
-    width: 11,
   },
   brandName: {
     color: "#FFFAF0",

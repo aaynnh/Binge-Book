@@ -1,4 +1,5 @@
 import { expandedBooks } from "./expandedBooks";
+import { openLibrarySeedBooks } from "./openLibrarySeedBooks";
 
 export type CuratedBook = {
   id: string;
@@ -637,4 +638,4 @@ const coreCuratedBooks: CuratedBook[] = [
   ]),
 ];
 
-export const curatedBooks: CuratedBook[] = [...coreCuratedBooks, ...expandedBooks].slice(0, 2000);
+export const curatedBooks: CuratedBook[] = [...coreCuratedBooks, ...expandedBooks, ...openLibrarySeedBooks].slice(0, 10000);

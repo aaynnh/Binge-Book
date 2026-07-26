@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppAppearanceProvider, useAppAppearance } from '@/services/appearance';
 import { AuthSessionProvider, useAuthSession } from '@/services/authSession';
-import { getProfile, isProfileComplete } from '@/services/profile';
+import { getProfile, hasCompletedProfileSetup } from '@/services/profile';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -60,7 +60,7 @@ function RootNavigator() {
 
         if (isMounted) {
           router.replace(
-            isProfileComplete(profile)
+            (await hasCompletedProfileSetup(profile))
               ? ({ pathname: "/deck-loading", params: { mode: "resume" } } as never)
               : "/profile-setup"
           );

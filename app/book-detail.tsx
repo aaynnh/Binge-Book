@@ -3,13 +3,19 @@ import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { curatedBooks } from "@/data/curatedBooks";
 import { useAppAppearance } from "@/services/appearance";
-import { findBookDescription, searchOpenLibrary, type OpenLibraryBook } from "@/services/booksApi";
+import {
+  findBookDescription,
+  findBookPreviewLink,
+  searchOpenLibrary,
+  type BookPreviewLink,
+  type OpenLibraryBook,
+} from "@/services/booksApi";
 import {
   getSavedBooks,
   rateSavedBook,
@@ -33,22 +39,27 @@ export default function BookDetailScreen() {
   const book = useMemo(() => curatedBooks.find((item) => item.id === params.id) ?? curatedBooks[0], [params.id]);
   const [metadata, setMetadata] = useState<OpenLibraryBook | undefined>();
   const [savedBook, setSavedBook] = useState<SavedBook | undefined>();
+  const [previewLink, setPreviewLink] = useState<BookPreviewLink | undefined>();
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const coverUrl = params.coverUrl ?? book.fallbackCoverUrl ?? metadata?.coverUrl;
   const match = Number(params.match ?? savedBook?.match ?? 88);
+  const synopsis = buildDetailSynopsis(book, metadata);
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadDetail() {
-      const [books, openLibraryResults, description] = await Promise.all([
+      const [books, openLibraryResults, description, preview] = await Promise.all([
         getSavedBooks(),
         searchOpenLibrary(book.query).catch(() => []),
         findBookDescription(book).catch(() => ({})),
+        findBookPreviewLink(book).catch(() => undefined),
       ]);
 
       if (isMounted) {
         setSavedBook(books.find((item) => item.id === book.id));
         setMetadata({ ...(openLibraryResults[0] ?? {}), ...description } as OpenLibraryBook);
+        setPreviewLink(preview);
       }
     }
 
@@ -71,6 +82,24 @@ export default function BookDetailScreen() {
 
     const nextBooks = await updateSavedBookStatus(book.id, status);
     setSavedBook(nextBooks.find((item) => item.id === book.id));
+
+    if (status === "reading") {
+      const startSession = () =>
+        router.push({
+          pathname: "/reading-mode",
+          params: { id: book.id, title: book.title },
+        } as never);
+
+      if (Platform.OS === "web") {
+        startSession();
+        return;
+      }
+
+      Alert.alert("Start reading session?", "Open a focused 10-minute timer for this book.", [
+        { style: "cancel", text: "Not now" },
+        { onPress: startSession, text: "Start session" },
+      ]);
+    }
   }
 
   async function setRating(rating: number) {
@@ -80,6 +109,33 @@ export default function BookDetailScreen() {
 
     const nextBooks = await rateSavedBook(book.id, rating);
     setSavedBook(nextBooks.find((item) => item.id === book.id));
+  }
+
+  async function openFreeSample() {
+    setIsPreviewLoading(true);
+
+    try {
+      if (!savedBook) {
+        await saveBook();
+      }
+
+      const preview = previewLink ?? (await findBookPreviewLink(book));
+      setPreviewLink(preview);
+
+      if (preview?.url) {
+        await Linking.openURL(preview.url);
+        return;
+      }
+
+      Alert.alert(
+        "No free sample found yet",
+        "This book does not currently expose a legal preview through Google Books or Open Library."
+      );
+    } catch {
+      Alert.alert("Could not open sample", "Try again in a moment.");
+    } finally {
+      setIsPreviewLoading(false);
+    }
   }
 
   return (
@@ -116,9 +172,9 @@ export default function BookDetailScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Synopsis</Text>
-          <Text style={styles.copy}>{metadata?.description ?? book.synopsis}</Text>
+          <Text style={styles.copy}>{synopsis}</Text>
           <Text style={styles.sourceText}>
-            Synopsis source: {metadata?.descriptionSource ?? "BingeBook curated fallback"}
+            {metadata?.descriptionSource ? `Summary from ${metadata.descriptionSource}` : "Summary prepared for quick browsing."}
           </Text>
         </View>
 
@@ -151,6 +207,20 @@ export default function BookDetailScreen() {
             ))}
           </View>
         </View>
+
+        <TouchableOpacity
+          activeOpacity={0.88}
+          onPress={openFreeSample}
+          style={styles.sampleButton}>
+          <Ionicons name="book-outline" size={20} color="#071323" />
+          <View style={styles.sampleCopy}>
+            <Text style={styles.sampleButtonText}>{isPreviewLoading ? "Finding free sample..." : "Read free sample"}</Text>
+            <Text style={styles.sampleButtonDetail}>
+              {previewLink ? `${previewLink.source}: ${previewLink.note}` : "Opens a legal preview when the publisher allows it."}
+            </Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color="rgba(7,19,35,0.58)" />
+        </TouchableOpacity>
 
         <TouchableOpacity
           activeOpacity={0.88}
@@ -209,6 +279,38 @@ function buildReadLinks(book: Pick<RecommendedBook, "author" | "title">) {
     { icon: "library-outline" as const, label: "Open Library", url: `https://openlibrary.org/search?q=${query}` },
     { icon: "book-outline" as const, label: "Goodreads", url: `https://www.goodreads.com/search?q=${query}` },
   ];
+}
+
+function buildDetailSynopsis(book: (typeof curatedBooks)[number], metadata?: OpenLibraryBook) {
+  if (metadata?.description) {
+    return metadata.description;
+  }
+
+  if (book.synopsis) {
+    return book.synopsis;
+  }
+
+  const primaryTag = book.tags[0] ?? "reader-curious";
+  const setup = book.tags.includes("A mystery unfolds")
+    ? "Something feels slightly wrong from the start, and the fun is watching the story decide how much truth to reveal."
+    : book.tags.includes("Two people collide")
+      ? "This is built around tension: the kind of dynamic where every scene can turn into a challenge, confession, or almost-moment."
+      : book.tags.includes("magic systems")
+        ? "The appeal is the escape: rules, wonder, risk, and a world that asks you to learn how it works as you go."
+        : book.tags.includes("A life gets reset")
+          ? "It plays with the ache of alternate paths, second chances, and the private question of whether a different choice could save you."
+          : book.tags.includes("A friendship saves them")
+            ? "The heart of it is connection, especially the kind that arrives when a character is trying very hard not to need anyone."
+            : "This is less about chasing a trend and more about finding a story with a clear emotional shape.";
+  const pace = book.tags.includes("fast hooks")
+    ? "It should announce itself quickly."
+    : book.tags.includes("Easy snack") || book.tags.includes("short chapters")
+      ? "It should be easy to sample without committing your whole week."
+      : book.tags.includes("Thrilling")
+        ? "It should keep pressure on the page."
+        : "Give it a few pages and you should know whether the mood is yours.";
+
+  return `${book.title} by ${book.author} sits in the ${primaryTag} lane. ${setup} ${pace}`;
 }
 
 const styles = StyleSheet.create({
@@ -273,9 +375,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   match: {
-    color: "#F1D99D",
+    alignSelf: "flex-start",
+    backgroundColor: "#F1D99D",
+    borderRadius: 999,
+    color: "#071323",
     fontSize: 13,
     fontWeight: "900",
+    overflow: "hidden",
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     textTransform: "uppercase",
   },
   title: {
@@ -364,6 +472,32 @@ const styles = StyleSheet.create({
     color: "#071323",
     fontSize: 14,
     fontWeight: "900",
+  },
+  sampleButton: {
+    alignItems: "center",
+    backgroundColor: "#F1D99D",
+    borderRadius: 20,
+    flexDirection: "row",
+    gap: 11,
+    maxWidth: 390,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    width: "100%",
+  },
+  sampleCopy: {
+    flex: 1,
+  },
+  sampleButtonText: {
+    color: "#071323",
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  sampleButtonDetail: {
+    color: "rgba(7,19,35,0.58)",
+    fontSize: 11,
+    fontWeight: "800",
+    lineHeight: 15,
+    marginTop: 3,
   },
   linkGrid: {
     flexDirection: "row",

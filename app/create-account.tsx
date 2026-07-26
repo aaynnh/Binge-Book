@@ -24,8 +24,8 @@ const authOptions: { id: AuthMode; label: string; icon: string }[] = [
 ];
 
 const authCopy = {
-  apple: "Opens Apple OAuth and creates your BingeBook session.",
-  google: "Opens Google OAuth and creates your BingeBook session.",
+  apple: "Continue with Apple and start your first reading stack.",
+  google: "Continue with Google and start your first reading stack.",
   email: "Create your account with an email and password.",
 };
 
@@ -34,7 +34,7 @@ export default function CreateAccountScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("Choose a real sign-up method.");
+  const [statusMessage, setStatusMessage] = useState("Choose how you want to start.");
 
   async function handleProvider(provider: OAuthProvider) {
     setMode(provider);
@@ -45,7 +45,7 @@ export default function CreateAccountScreen() {
       await signInWithOAuth(provider);
       router.replace("/profile-setup");
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : "Authentication failed.");
+      setStatusMessage(error instanceof Error ? error.message : "We could not complete sign up.");
     } finally {
       setIsLoading(false);
     }
@@ -65,7 +65,7 @@ export default function CreateAccountScreen() {
 
       setStatusMessage("Account created. Check your email to confirm your login.");
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : "Email sign up failed.");
+      setStatusMessage(error instanceof Error ? error.message : "We could not create the account.");
     } finally {
       setIsLoading(false);
     }
@@ -101,8 +101,8 @@ export default function CreateAccountScreen() {
                       setMode(option.id);
                       setStatusMessage(
                         option.id === "email"
-                          ? "Email selected. Enter your details to continue."
-                          : `${option.id === "apple" ? "Apple" : "Google"} selected. Tap continue when you are ready.`
+                          ? "Enter your email and password to continue."
+                          : `Continue with ${option.id === "apple" ? "Apple" : "Google"} when you are ready.`
                       );
                     }}
                     style={[styles.authButton, isActive && styles.authButtonActive]}>
@@ -120,7 +120,7 @@ export default function CreateAccountScreen() {
             </View>
 
             <View style={styles.detailPanel}>
-              <Text style={styles.detailLabel}>{mode} setup</Text>
+              <Text style={styles.detailLabel}>{mode === "email" ? "Email" : `Continue with ${mode}`}</Text>
               <Text style={styles.detailCopy}>{authCopy[mode]}</Text>
 
               {mode === "email" ? (
@@ -148,7 +148,7 @@ export default function CreateAccountScreen() {
               {(mode === "apple" || mode === "google") ? (
                 <View style={styles.connectedPill}>
                   {isLoading ? <ActivityIndicator color="#F1D99D" size="small" /> : null}
-                  <Text style={styles.connectedText}>{mode === "apple" ? "Apple" : "Google"} auth</Text>
+                  <Text style={styles.connectedText}>{mode === "apple" ? "Apple" : "Google"} sign in</Text>
                 </View>
               ) : null}
             </View>
@@ -159,7 +159,7 @@ export default function CreateAccountScreen() {
               onPress={mode === "email" ? handleEmailSignup : () => handleProvider(mode)}
               style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}>
               <Text style={styles.primaryButtonText}>
-                {isLoading ? "Working..." : mode === "email" ? "Create account" : `Continue with ${mode}`}
+                {isLoading ? "Opening..." : mode === "email" ? "Create account" : `Continue with ${mode}`}
               </Text>
             </TouchableOpacity>
 

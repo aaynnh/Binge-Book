@@ -35,14 +35,15 @@ const defaultAnswers: QuizAnswers = {
   plot: "A friendship saves them",
 };
 
-const maxDeckSize = 2000;
+const maxDeckSize = 10000;
 const preloadWindowSize = 8;
 const warmCoverLimit = 80;
 const deckBuiltKey = "bingebook.deckBuilt.v1";
 const discoverFiltersKey = "bingebook.discoverFilters.v1";
+const flipHintSeenKey = "bingebook.hasSeenFlipHint.v1";
 const metadataTimeout = 3600;
 const coverPreloadTimeout = 2600;
-const initialDeckLoadingTime = 5000;
+const initialDeckLoadingTime = 6000;
 const swipeThreshold = 105;
 const upSwipeThreshold = -115;
 const screenSize = Dimensions.get("window");
@@ -107,9 +108,10 @@ export default function DeckScreen() {
   const [showSuperlikeAnimation, setShowSuperlikeAnimation] = useState(false);
   const [isCoverFlipped, setIsCoverFlipped] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [hasSeenFlipHint, setHasSeenFlipHint] = useState(true);
   const [filters, setFilters] = useState<DiscoverFilters>(defaultDiscoverFilters);
   const [draftFilters, setDraftFilters] = useState<DiscoverFilters>(defaultDiscoverFilters);
-  const [toast, setToast] = useState("Fresh suggestions, brewed from your quiz");
+  const [toast, setToast] = useState("Fresh picks from your reader profile");
 
   const answers = useMemo(() => parseAnswers(params.answers), [params.answers]);
   const recommendations = useMemo(() => diversifyTopRecommendations(getRecommendations(answers)), [answers]);
@@ -122,17 +124,19 @@ export default function DeckScreen() {
       return [];
     }
 
-    return discoverableBooks.filter((book) => matchesDiscoverFilters(book, filters)).slice(0, maxDeckSize);
+    return rankBooksForDiscoverFilters(discoverableBooks, filters).slice(0, maxDeckSize);
   }, [discoverableBooks, filters, isFiltersReady, isSwipeHistoryReady]);
   const draftResultCount = useMemo(
-    () => discoverableBooks.filter((book) => matchesDiscoverFilters(book, draftFilters)).length,
+    () => rankBooksForDiscoverFilters(discoverableBooks, draftFilters).length,
     [discoverableBooks, draftFilters]
   );
   const activeFilterCount = filters.genres.length + (filters.mood === "any" ? 0 : 1) + (filters.pace === "any" ? 0 : 1);
   const activeBook = deckBooks[currentIndex];
   const activeMeta = activeBook ? metadata[activeBook.id] : undefined;
+  const displayMeta = activeBook ? activeMeta ?? buildLocalBookMetadata(activeBook) : undefined;
   const translateX = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(0)).current;
+  const hintTranslateX = useRef(new Animated.Value(0)).current;
   const flipProgress = useRef(new Animated.Value(0)).current;
 
   const cardAnimatedStyle = {
@@ -143,6 +147,7 @@ export default function DeckScreen() {
     }),
     transform: [
       { translateX },
+      { translateX: hintTranslateX },
       { translateY },
       {
         rotateZ: translateX.interpolate({
@@ -201,7 +206,6 @@ export default function DeckScreen() {
       outputRange: [1, 1, 0, 0],
     }),
     transform: [
-      { perspective: 900 },
       { rotateY: flipProgress.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) },
     ],
   };
@@ -212,7 +216,6 @@ export default function DeckScreen() {
       outputRange: [0, 0, 1, 1],
     }),
     transform: [
-      { perspective: 900 },
       { rotateY: flipProgress.interpolate({ inputRange: [0, 1], outputRange: ["-180deg", "0deg"] }) },
     ],
   };
@@ -221,10 +224,14 @@ export default function DeckScreen() {
     let isMounted = true;
 
     async function loadSwipeHistory() {
-      const hiddenIds = await getHiddenBookIds();
+      const [hiddenIds, hasSeenHint] = await Promise.all([
+        getHiddenBookIds(),
+        AsyncStorage.getItem(flipHintSeenKey),
+      ]);
 
       if (isMounted) {
         setHiddenBookIds(hiddenIds);
+        setHasSeenFlipHint(hasSeenHint === "true");
         setIsSwipeHistoryReady(true);
       }
     }
@@ -235,6 +242,26 @@ export default function DeckScreen() {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isDeckReady || !activeBook || hasSeenFlipHint) {
+      return;
+    }
+
+    const animation = Animated.sequence([
+      Animated.delay(650),
+      Animated.timing(hintTranslateX, { duration: 150, toValue: 14, useNativeDriver: true }),
+      Animated.timing(hintTranslateX, { duration: 150, toValue: -10, useNativeDriver: true }),
+      Animated.timing(hintTranslateX, { duration: 160, toValue: 0, useNativeDriver: true }),
+    ]);
+
+    animation.start(() => {
+      setHasSeenFlipHint(true);
+      void AsyncStorage.setItem(flipHintSeenKey, "true");
+    });
+
+    return () => animation.stop();
+  }, [activeBook, hasSeenFlipHint, hintTranslateX, isDeckReady]);
 
   useEffect(() => {
     let isMounted = true;
@@ -288,9 +315,14 @@ export default function DeckScreen() {
 
       const minimumLoadingTime = hasBuiltDeckBefore ? Promise.resolve() : wait(initialDeckLoadingTime);
       const starterBooks = deckBooks.slice(0, preloadWindowSize);
+      const starterMetadata = Object.fromEntries(starterBooks.map((book) => [book.id, buildLocalBookMetadata(book)]));
+
+      if (isMounted) {
+        setMetadata(starterMetadata);
+      }
 
       const entries = await Promise.all(starterBooks.map(resolveBookMetadataWithTimeout));
-      const nextMetadata = Object.fromEntries(entries);
+      const nextMetadata = { ...starterMetadata, ...Object.fromEntries(entries) };
       const coverUrls = starterBooks
         .map((book) => book.fallbackCoverUrl ?? nextMetadata[book.id]?.coverUrl)
         .filter((coverUrl): coverUrl is string => Boolean(coverUrl));
@@ -355,10 +387,15 @@ export default function DeckScreen() {
       }
 
       const entries = await Promise.all(upcomingBooks.map(resolveBookMetadataWithTimeout));
-      const nextMetadata = Object.fromEntries(entries);
+      const localMetadata = Object.fromEntries(upcomingBooks.map((book) => [book.id, buildLocalBookMetadata(book)]));
+      const nextMetadata = { ...localMetadata, ...Object.fromEntries(entries) };
       const coverUrls = upcomingBooks
         .map((book) => book.fallbackCoverUrl ?? nextMetadata[book.id]?.coverUrl)
         .filter((coverUrl): coverUrl is string => Boolean(coverUrl));
+
+      if (isMounted) {
+        setMetadata((currentMetadata) => ({ ...currentMetadata, ...localMetadata }));
+      }
 
       await preloadCoversWithTimeout(coverUrls);
 
@@ -443,7 +480,7 @@ export default function DeckScreen() {
 
     setTimeout(() => {
       setShowSuperlikeAnimation(false);
-      nextBook("Superlike saved to your taste profile.");
+      nextBook("Superlike saved to your reader profile.");
     }, 3000);
   }
 
@@ -521,7 +558,7 @@ export default function DeckScreen() {
     onPanResponderTerminate: () => springCardBack(),
   });
 
-  const coverUrl = activeBook ? activeBook.fallbackCoverUrl ?? activeMeta?.coverUrl : undefined;
+  const coverUrl = activeBook ? displayMeta?.coverUrl ?? activeBook.fallbackCoverUrl : undefined;
   const headerIconColor = isDark ? "#FFFAF0" : "#111723";
   const themeToggleLabel = isDark ? "Switch to light theme" : "Switch to dark theme";
 
@@ -530,21 +567,39 @@ export default function DeckScreen() {
     setIsFilterOpen(true);
   }
 
-  function toggleGenreFilter(value: string) {
-    setDraftFilters((current) => ({
-      ...current,
-      genres: current.genres.includes(value)
-        ? current.genres.filter((genre) => genre !== value)
-        : [...current.genres, value],
-    }));
+  function updateDiscoverFilters(nextFilters: DiscoverFilters, message?: string) {
+    setDraftFilters(nextFilters);
+    setFilters(nextFilters);
+    setCurrentIndex(0);
+    setToast(message ?? buildFilterToast(nextFilters));
+    void AsyncStorage.setItem(discoverFiltersKey, JSON.stringify(nextFilters));
   }
 
-  async function applyDiscoverFilters() {
-    setFilters(draftFilters);
-    setCurrentIndex(0);
-    setToast(activeFilterCountFor(draftFilters) > 0 ? "Discovery preferences applied." : "Showing your full personalized deck.");
+  function toggleGenreFilter(value: string) {
+    const nextFilters = {
+      ...draftFilters,
+      genres: draftFilters.genres.includes(value)
+        ? draftFilters.genres.filter((genre) => genre !== value)
+        : [...draftFilters.genres, value],
+    };
+
+    updateDiscoverFilters(nextFilters);
+  }
+
+  function resetDiscoverFilters() {
+    updateDiscoverFilters(defaultDiscoverFilters, "Showing the full catalog stack.");
+  }
+
+  function setFilterMood(value: string) {
+    updateDiscoverFilters({ ...draftFilters, mood: draftFilters.mood === value && value !== "any" ? "any" : value });
+  }
+
+  function setFilterPace(value: string) {
+    updateDiscoverFilters({ ...draftFilters, pace: draftFilters.pace === value && value !== "any" ? "any" : value });
+  }
+
+  function applyDiscoverFilters() {
     setIsFilterOpen(false);
-    await AsyncStorage.setItem(discoverFiltersKey, JSON.stringify(draftFilters));
   }
 
   function renderFilterChip(option: FilterOption, selected: boolean, onPress: () => void) {
@@ -588,7 +643,7 @@ export default function DeckScreen() {
             <View style={styles.filterSheetHeader}>
               <View>
                 <Text style={[styles.filterSheetTitle, { color: colors.text }]}>Discovery settings</Text>
-                <Text style={[styles.filterSheetSubtitle, { color: colors.mutedText }]}>Choose the books you want in your deck.</Text>
+                <Text style={[styles.filterSheetSubtitle, { color: colors.mutedText }]}>Shape the shelf before you swipe.</Text>
               </View>
               <TouchableOpacity
                 accessibilityLabel="Close filters"
@@ -617,9 +672,7 @@ export default function DeckScreen() {
                 <Text style={[styles.filterSectionTitle, { color: colors.text }]}>Current mood</Text>
                 <View style={styles.filterChipRow}>
                   {moodFilterOptions.map((option) =>
-                    renderFilterChip(option, draftFilters.mood === option.value, () =>
-                      setDraftFilters((current) => ({ ...current, mood: option.value }))
-                    )
+                    renderFilterChip(option, draftFilters.mood === option.value, () => setFilterMood(option.value))
                   )}
                 </View>
               </View>
@@ -630,9 +683,7 @@ export default function DeckScreen() {
                 <Text style={[styles.filterSectionTitle, { color: colors.text }]}>Reading pace</Text>
                 <View style={styles.filterChipRow}>
                   {paceFilterOptions.map((option) =>
-                    renderFilterChip(option, draftFilters.pace === option.value, () =>
-                      setDraftFilters((current) => ({ ...current, pace: option.value }))
-                    )
+                    renderFilterChip(option, draftFilters.pace === option.value, () => setFilterPace(option.value))
                   )}
                 </View>
               </View>
@@ -644,7 +695,7 @@ export default function DeckScreen() {
                 <TouchableOpacity
                   accessibilityRole="button"
                   activeOpacity={0.8}
-                  onPress={() => setDraftFilters(defaultDiscoverFilters)}>
+                  onPress={resetDiscoverFilters}>
                   <Text style={[styles.filterResetText, { color: colors.mutedText }]}>Reset all</Text>
                 </TouchableOpacity>
               </View>
@@ -654,7 +705,7 @@ export default function DeckScreen() {
                 disabled={draftResultCount === 0}
                 onPress={() => void applyDiscoverFilters()}
                 style={[styles.filterApplyButton, draftResultCount === 0 && styles.filterApplyButtonDisabled]}>
-                <Text style={styles.filterApplyButtonText}>Show books</Text>
+                <Text style={styles.filterApplyButtonText}>Done</Text>
                 <Ionicons name="arrow-forward" size={18} color="#FFFAF0" />
               </TouchableOpacity>
             </View>
@@ -723,8 +774,8 @@ export default function DeckScreen() {
         <View style={styles.loadingPage}>
           <Text style={[styles.loadingBrand, { color: colors.text }]}>BingeBook</Text>
           <LoadingBookAnimation />
-          <Text style={[styles.loadingTitle, { color: colors.text }]}>Brewing your suggestions</Text>
-          <Text style={[styles.loadingCopy, { color: colors.mutedText }]}>Hang tight while we blend your taste into a fresh stack.</Text>
+          <Text style={[styles.loadingTitle, { color: colors.text }]}>Arranging your shelf</Text>
+          <Text style={[styles.loadingCopy, { color: colors.mutedText }]}>A fresh stack is being pulled into place.</Text>
         </View>
       ) : !activeBook ? (
         <>
@@ -739,11 +790,11 @@ export default function DeckScreen() {
               <Ionicons name="sparkles" size={34} color="#071323" />
             </View>
             <Text style={[styles.caughtUpTitle, { color: colors.text }]}>
-              {discoverableBooks.length > 0 ? "No matches yet." : "You’re caught up."}
+              {discoverableBooks.length > 0 ? "No books in this stack." : "You’re caught up."}
             </Text>
             <Text style={[styles.caughtUpCopy, { color: colors.mutedText }]}> 
               {discoverableBooks.length > 0
-                ? "Try widening your Discovery settings to bring more books into your deck."
+                ? "Try widening your Discovery settings to bring more titles back into the stack."
                 : "We have hidden the books you skipped, saved, or superliked for now, so Discover stays fresh."}
             </Text>
             <TouchableOpacity
@@ -808,7 +859,7 @@ export default function DeckScreen() {
                   <View style={styles.topCardRow}>
                     <View style={styles.matchPill}>
                       <Ionicons name="sparkles" size={13} color="#071323" />
-                      <Text style={styles.matchText}>{activeBook.match}% match</Text>
+                      <Text style={styles.matchText}>{activeBook.match}% fit</Text>
                     </View>
                   </View>
 
@@ -844,9 +895,9 @@ export default function DeckScreen() {
                           <Text numberOfLines={3} style={styles.backCoverTitle}>
                             {activeBook.title}
                           </Text>
-                          <Text style={styles.backCoverAuthor}>{activeBook.author}</Text>
+                    <Text style={styles.backCoverAuthor}>{displayMeta?.author ?? activeBook.author}</Text>
                           <View style={styles.backCoverRule} />
-                          <Text style={styles.backCoverSynopsis}>{buildSynopsis(activeBook, activeMeta)}</Text>
+                          <Text style={styles.backCoverSynopsis}>{buildSynopsis(activeBook, displayMeta)}</Text>
                           <View style={styles.backCoverChips}>
                             {activeBook.matchedTags.slice(0, 2).map((tag) => (
                               <Text key={tag} style={styles.backCoverChip}>
@@ -863,12 +914,12 @@ export default function DeckScreen() {
                   <View style={styles.heroInfoPanel}>
                     <View style={styles.verifiedRow}>
                       <Ionicons name="checkmark-circle" size={16} color="#F1D99D" />
-                      <Text style={styles.verifiedText}>Taste verified</Text>
+                      <Text style={styles.verifiedText}>Picked for you</Text>
                     </View>
 
                     <Text style={styles.bookTitle}>{activeBook.title}</Text>
-                    <Text style={styles.author}>by {activeMeta?.author ?? activeBook.author}</Text>
-                    {activeMeta?.year ? <Text style={styles.year}>First published {activeMeta.year}</Text> : null}
+                    <Text style={styles.author}>by {displayMeta?.author ?? activeBook.author}</Text>
+                    {displayMeta?.year ? <Text style={styles.year}>First published {displayMeta.year}</Text> : null}
 
                     <View style={styles.tagRow}>
                       {activeBook.matchedTags.slice(0, 3).map((tag) => (
@@ -882,8 +933,8 @@ export default function DeckScreen() {
 
                 <View style={styles.whiteSection}>
                   <Text style={styles.sectionTitle}>Synopsis</Text>
-                  <Text style={styles.sectionCopy}>{buildSynopsis(activeBook, activeMeta)}</Text>
-                  <Text style={styles.sourceText}>{buildSynopsisSource(activeMeta)}</Text>
+                  <Text style={styles.sectionCopy}>{buildSynopsis(activeBook, displayMeta)}</Text>
+                  <Text style={styles.sourceText}>{buildSynopsisSource(displayMeta)}</Text>
                   <TouchableOpacity
                     activeOpacity={0.86}
                     onPress={() =>
@@ -905,7 +956,7 @@ export default function DeckScreen() {
                 <View style={styles.whiteSection}>
                   <Text style={styles.sectionTitle}>Book profile</Text>
                   <View style={styles.lightChipGrid}>
-                    {buildBookProfile(activeBook, activeMeta).map((fact) => (
+                    {buildBookProfile(activeBook, displayMeta).map((fact) => (
                       <Text key={fact} style={styles.lightChip}>
                         {fact}
                       </Text>
@@ -914,7 +965,7 @@ export default function DeckScreen() {
                 </View>
 
                 <View style={styles.whiteSection}>
-                  <Text style={styles.sectionTitle}>Why this matches you</Text>
+                  <Text style={styles.sectionTitle}>Why it made the stack</Text>
                   <Text style={styles.sectionCopy}>{buildWhyLine(activeBook)}</Text>
                   <View style={styles.lightChipGrid}>
                     {activeBook.tags.slice(0, 5).map((tag) => (
@@ -954,13 +1005,27 @@ export default function DeckScreen() {
               </ScrollView>
             </Animated.View>
 
+            <TouchableOpacity
+              activeOpacity={0.86}
+              onPress={() => router.push("/reading-mode" as never)}
+              style={styles.readingBanner}>
+              <View style={styles.readingBannerIcon}>
+                <Ionicons name="timer-outline" size={18} color="#071323" />
+              </View>
+              <View style={styles.readingBannerCopy}>
+                <Text style={styles.readingBannerTitle}>Read for 10 minutes</Text>
+                <Text style={styles.readingBannerDetail}>Complete a session to grow your streak and XP.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="rgba(255,250,240,0.7)" />
+            </TouchableOpacity>
+
             {showSuperlikeAnimation ? (
               <View pointerEvents="none" style={styles.superlikeOverlay}>
                 <View style={styles.superlikeGlow}>
                   <Ionicons name="star" size={54} color="#071323" />
                 </View>
                 <Text style={styles.superlikeTitle}>Superlike</Text>
-                <Text style={styles.superlikeCopy}>Training your book taste profile</Text>
+                <Text style={styles.superlikeCopy}>Saving this taste cue</Text>
               </View>
             ) : null}
 
@@ -1127,6 +1192,41 @@ function diversifyTopRecommendations(books: RecommendedBook[]) {
   return [...shuffledTopBooks, ...books.filter((book) => !topBookIds.has(book.id))];
 }
 
+function rankBooksForDiscoverFilters(books: RecommendedBook[], filters: DiscoverFilters) {
+  return books
+    .filter((book) => matchesDiscoverFilters(book, filters))
+    .map((book) => tuneBookForDiscoverFilters(book, filters))
+    .sort((first, second) => second.match - first.match);
+}
+
+function tuneBookForDiscoverFilters(book: RecommendedBook, filters: DiscoverFilters): RecommendedBook {
+  const filterTags = getMatchedFilterTags(book, filters);
+  const activeFilterCount = activeFilterCountFor(filters);
+
+  if (activeFilterCount === 0 || filterTags.length === 0) {
+    return book;
+  }
+
+  const match = Math.min(100, book.match + 6 + filterTags.length * 4 + activeFilterCount * 3);
+  const matchedTags = Array.from(new Set([...filterTags, ...book.matchedTags]));
+
+  return { ...book, match, matchedTags };
+}
+
+function getMatchedFilterTags(book: RecommendedBook, filters: DiscoverFilters) {
+  const selectedOptions = [
+    ...filters.genres
+      .map((genre) => genreFilterOptions.find((option) => option.value === genre))
+      .filter((option): option is FilterOption => Boolean(option)),
+    moodFilterOptions.find((option) => option.value === filters.mood),
+    paceFilterOptions.find((option) => option.value === filters.pace),
+  ].filter((option): option is FilterOption => Boolean(option && option.value !== "any"));
+
+  return Array.from(
+    new Set(selectedOptions.flatMap((option) => option.tags.filter((tag) => book.tags.includes(tag))))
+  );
+}
+
 function matchesDiscoverFilters(book: RecommendedBook, filters: DiscoverFilters) {
   const matchesGenres =
     filters.genres.length === 0 ||
@@ -1146,14 +1246,42 @@ function activeFilterCountFor(filters: DiscoverFilters) {
   return filters.genres.length + (filters.mood === "any" ? 0 : 1) + (filters.pace === "any" ? 0 : 1);
 }
 
+function buildFilterToast(filters: DiscoverFilters) {
+  const activeCount = activeFilterCountFor(filters);
+
+  if (activeCount === 0) {
+    return "Showing the full catalog stack.";
+  }
+
+  const labels = [
+    ...filters.genres
+      .map((genre) => genreFilterOptions.find((option) => option.value === genre)?.label)
+      .filter((label): label is string => Boolean(label)),
+    moodFilterOptions.find((option) => option.value === filters.mood && option.value !== "any")?.label,
+    paceFilterOptions.find((option) => option.value === filters.pace && option.value !== "any")?.label,
+  ].filter((label): label is string => Boolean(label));
+
+  return `Stack reshuffled for ${labels.slice(0, 2).join(" + ")}.`;
+}
+
+function buildLocalBookMetadata(book: RecommendedBook): OpenLibraryBook {
+  return {
+    author: book.author,
+    coverUrl: book.fallbackCoverUrl,
+    description: book.synopsis,
+    id: book.id,
+    title: book.title,
+  };
+}
+
 function buildWhyLine(book: RecommendedBook) {
   const tags = book.matchedTags.slice(0, 2).join(" + ");
 
   if (!tags) {
-    return "A real book from the curated BingeBook catalog, ranked for beginner-friendly discovery.";
+    return "A real title from the BingeBook catalog, placed here for beginner-friendly discovery.";
   }
 
-  return `Recommended because it matches ${tags} from your quiz.`;
+  return `Selected because it lines up with ${tags} from your taste check.`;
 }
 
 function buildSynopsis(book: RecommendedBook, meta?: OpenLibraryBook) {
@@ -1165,28 +1293,37 @@ function buildSynopsis(book: RecommendedBook, meta?: OpenLibraryBook) {
     return book.synopsis;
   }
 
-  const mood = book.matchedTags[0] ?? book.tags[0] ?? "your current vibe";
-  const hook = book.tags.includes("A mystery unfolds")
-    ? "A question pulls you in early, then keeps tightening with every chapter."
+  const lens = book.matchedTags[0] ?? book.tags[0] ?? "reader-curious";
+  const texture = book.tags.includes("A mystery unfolds")
+    ? "There is a question at the center of it, the kind that makes each chapter feel like another door opening."
     : book.tags.includes("Two people collide")
-      ? "Two lives cross at exactly the wrong time, which is usually when the best stories start."
+      ? "The pleasure is in the friction: two people, one spark, and enough emotional pressure to keep the pages warm."
       : book.tags.includes("A life gets reset")
-        ? "A second chance forces the main character to look at the life they thought they understood."
-        : "A character-driven story builds around emotion, choice, and the kind of moments that stay with you.";
+        ? "It plays with second chances and the strange ache of wondering who you might have become."
+        : book.tags.includes("magic systems")
+          ? "It offers a world with rules, wonder, and just enough danger to make the escape feel earned."
+          : book.tags.includes("A friendship saves them")
+            ? "It leans into loyalty, softness, and the kind of connection that changes how a character survives."
+            : "It is the kind of pick that works when you want a story with a clear emotional center, not just a plot summary.";
+  const close = book.tags.includes("Easy snack") || book.tags.includes("short chapters")
+    ? "It should be easy to test in one sitting."
+    : book.tags.includes("Thrilling")
+      ? "It should keep the next-page itch alive."
+      : "It should give you enough texture to know quickly whether it belongs on your shelf.";
 
-  return `${book.title} is matched to your ${mood} taste profile. ${hook} It is a strong pick if you want a book that feels personal without making reading feel like homework.`;
+  return `${book.title} by ${book.author} lands in your ${lens} lane. ${texture} ${close}`;
 }
 
 function buildSynopsisSource(meta?: OpenLibraryBook) {
   if (meta?.descriptionSource) {
-    return `Synopsis source: ${meta.descriptionSource}`;
+    return `Summary from ${meta.descriptionSource}`;
   }
 
-  return "Synopsis source: BingeBook curated fallback";
+  return "Summary prepared for quick browsing.";
 }
 
 function buildBookProfile(book: RecommendedBook, meta: OpenLibraryBook | undefined) {
-  const facts = [`${book.match}% match`, meta?.year ? `${meta.year}` : "real book"];
+  const facts = [`${book.match}% fit`, meta?.year ? `${meta.year}` : "catalog title"];
 
   if (book.tags.includes("Easy snack")) facts.push("beginner friendly");
   if (book.tags.includes("fast hooks")) facts.push("fast hook");
@@ -1256,7 +1393,7 @@ const styles = StyleSheet.create({
   loadingTitle: {
     color: "#071323",
     fontSize: 30,
-    fontWeight: "900",
+    fontWeight: "800",
     lineHeight: 35,
     marginTop: 22,
     textAlign: "center",
@@ -1328,8 +1465,8 @@ const styles = StyleSheet.create({
   },
   headerBrand: {
     color: "#111723",
-    fontSize: 36,
-    fontWeight: "900",
+    fontSize: 34,
+    fontWeight: "800",
     left: 0,
     position: "absolute",
     right: 0,
@@ -1421,13 +1558,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   filterSheetTitle: {
-    fontSize: 25,
-    fontWeight: "900",
+    fontSize: 24,
+    fontWeight: "800",
     lineHeight: 30,
   },
   filterSheetSubtitle: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
     marginTop: 3,
   },
   filterCloseButton: {
@@ -1519,12 +1656,12 @@ const styles = StyleSheet.create({
   },
   cardFrame: {
     flex: 1,
-    marginBottom: 10,
+    marginBottom: 8,
     position: "relative",
   },
   cardShell: {
     backgroundColor: "#071323",
-    borderRadius: 26,
+    borderRadius: 24,
     flex: 1,
     overflow: "hidden",
   },
@@ -1646,11 +1783,13 @@ const styles = StyleSheet.create({
     shadowOffset: { height: 14, width: 0 },
     shadowOpacity: 0.32,
     shadowRadius: 20,
+    transform: [{ perspective: 900 }],
     width: "72%",
   },
   posterFace: {
     ...StyleSheet.absoluteFillObject,
     backfaceVisibility: "hidden",
+    transformOrigin: "0% 50%",
   },
   posterImage: {
     height: "100%",
@@ -1765,9 +1904,9 @@ const styles = StyleSheet.create({
   },
   bookTitle: {
     color: "#FFFAF0",
-    fontSize: 34,
-    fontWeight: "900",
-    lineHeight: 38,
+    fontSize: 32,
+    fontWeight: "800",
+    lineHeight: 37,
     maxWidth: "86%",
   },
   author: {
@@ -1818,10 +1957,10 @@ const styles = StyleSheet.create({
   },
   whiteSection: {
     backgroundColor: "#FFFAF0",
-    borderRadius: 22,
+    borderRadius: 18,
     marginHorizontal: 14,
-    marginTop: 14,
-    padding: 18,
+    marginTop: 12,
+    padding: 17,
     shadowColor: "#000",
     shadowOffset: { height: 8, width: 0 },
     shadowOpacity: 0.1,
@@ -1829,14 +1968,14 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: "#071323",
-    fontSize: 19,
-    fontWeight: "900",
+    fontSize: 18,
+    fontWeight: "800",
     lineHeight: 24,
   },
   sectionCopy: {
     color: "rgba(7,19,35,0.72)",
     fontSize: 14,
-    lineHeight: 21,
+    lineHeight: 22,
     marginTop: 10,
   },
   sourceText: {
@@ -1938,6 +2077,44 @@ const styles = StyleSheet.create({
   actionDisabled: {
     opacity: 0.44,
   },
+  readingBanner: {
+    alignItems: "center",
+    backgroundColor: "rgba(7,19,35,0.86)",
+    borderColor: "rgba(255,250,240,0.14)",
+    borderRadius: 18,
+    borderWidth: 1,
+    bottom: 100,
+    flexDirection: "row",
+    gap: 10,
+    left: 16,
+    padding: 12,
+    position: "absolute",
+    right: 16,
+    zIndex: 18,
+  },
+  readingBannerIcon: {
+    alignItems: "center",
+    backgroundColor: "#F1D99D",
+    borderRadius: 999,
+    height: 34,
+    justifyContent: "center",
+    width: 34,
+  },
+  readingBannerCopy: {
+    flex: 1,
+  },
+  readingBannerTitle: {
+    color: "#FFFAF0",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  readingBannerDetail: {
+    color: "rgba(255,250,240,0.62)",
+    fontSize: 10,
+    fontWeight: "700",
+    lineHeight: 14,
+    marginTop: 2,
+  },
   superlikeOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
@@ -1961,7 +2138,7 @@ const styles = StyleSheet.create({
   superlikeTitle: {
     color: "#FFFAF0",
     fontSize: 36,
-    fontWeight: "900",
+    fontWeight: "800",
     marginTop: 18,
   },
   superlikeCopy: {

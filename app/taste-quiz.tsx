@@ -86,10 +86,10 @@ export default function TasteQuizScreen() {
 
         <View style={styles.centerWrap}>
           <View style={styles.scanHeader}>
-            <Text style={styles.scanLabel}>Taste scan</Text>
+            <Text style={styles.scanLabel}>Reading taste</Text>
             <View style={styles.progressRow}>
-              {[0, 1, 2, 3, 4].map((item) => (
-                <View key={item} style={[styles.progressDot, item <= step && styles.progressDotActive]} />
+              {[0, 1, 2, 3, 4, 5].map((item) => (
+                <View key={item} style={[styles.progressDot, item <= step + 1 && styles.progressDotActive]} />
               ))}
             </View>
           </View>
@@ -133,9 +133,9 @@ export default function TasteQuizScreen() {
 
                 <View style={styles.signalPanel}>
                   <View>
-                    <Text style={styles.signalLabel}>Signal strength</Text>
+                    <Text style={styles.signalLabel}>Taste clues</Text>
                     <Text style={styles.signalText}>
-                      {reelPicks.length} signals locked{reelText ? " + custom clue" : ""}
+                      {reelPicks.length} clues saved{reelText ? " + your own note" : ""}
                     </Text>
                   </View>
                   <View style={styles.signalBars}>
@@ -210,7 +210,7 @@ export default function TasteQuizScreen() {
                   <Text style={styles.stepCount}>04</Text>
                 </View>
                 <Text style={styles.title}>What should happen by chapter three?</Text>
-                <Text style={styles.subtitle}>This helps us avoid slow starts and random recommendations.</Text>
+                <Text style={styles.subtitle}>This keeps the stack away from slow starts and random picks.</Text>
                 <View style={styles.optionStack}>
                   {plotCards.map((item) => (
                     <TouchableOpacity
@@ -230,7 +230,7 @@ export default function TasteQuizScreen() {
                 <View style={styles.filterReceipt}>
                   <Text style={styles.signalLabel}>Binge filter</Text>
                   <Text style={styles.signalText}>
-                    We will prioritize fast starts, clean language, and books that feel addictive early.
+                    We will keep the stack focused on fast starts, clean language, and books that catch quickly.
                   </Text>
                 </View>
               </View>
@@ -252,11 +252,11 @@ export default function TasteQuizScreen() {
                 <View style={styles.brewCard}>
                   <View style={styles.brewLabelRow}>
                     <View style={styles.brewDot} />
-                    <Text style={styles.brewLabel}>Taste profile ready</Text>
+                  <Text style={styles.brewLabel}>Reader profile ready</Text>
                   </View>
-                  <Text style={styles.brewTitle}>Your book stack is about to brew.</Text>
+                  <Text style={styles.brewTitle}>Your first stack is ready to sort.</Text>
                   <Text style={styles.brewCopy}>
-                    Tap below, then hang tight while we turn these signals into fresh suggestions.
+                    Tap below, then give us a moment to arrange your first shelf.
                   </Text>
                 </View>
               </View>
@@ -264,7 +264,7 @@ export default function TasteQuizScreen() {
           </View>
 
           <TouchableOpacity activeOpacity={0.88} onPress={goNext} style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>{step === 4 ? "Build my deck" : "Continue"}</Text>
+            <Text style={styles.primaryButtonText}>{step === 4 ? "Start my stack" : "Continue"}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -303,13 +303,13 @@ const styles = StyleSheet.create({
   },
   scanHeader: {
     alignItems: "center",
-    marginBottom: 15,
+    marginBottom: 13,
   },
   scanLabel: {
     color: "rgba(255,250,240,0.6)",
     fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 1.2,
+    fontWeight: "800",
+    letterSpacing: 0.4,
     marginBottom: 10,
     textTransform: "uppercase",
   },
@@ -329,16 +329,16 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: "#102036",
     borderColor: "rgba(255,250,240,0.14)",
-    borderRadius: 30,
+    borderRadius: 24,
     borderWidth: 1,
-    maxWidth: 318,
-    minHeight: 454,
-    padding: 17,
+    maxWidth: 336,
+    minHeight: 440,
+    padding: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.22,
     shadowRadius: 28,
-    width: "84%",
+    width: "88%",
   },
   questionTopline: {
     alignItems: "center",
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
   kicker: {
     color: "#F1D99D",
     fontSize: 11,
-    fontWeight: "900",
+    fontWeight: "800",
     textTransform: "uppercase",
   },
   stepCount: {
@@ -358,10 +358,10 @@ const styles = StyleSheet.create({
   },
   title: {
     color: "#FFFAF0",
-    fontSize: 28,
-    fontWeight: "900",
-    lineHeight: 31,
-    marginTop: 11,
+    fontSize: 27,
+    fontWeight: "800",
+    lineHeight: 32,
+    marginTop: 12,
   },
   subtitle: {
     color: "rgba(255,250,240,0.66)",
@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
   },
   optionStack: {
     gap: 10,
-    marginTop: 24,
+    marginTop: 22,
   },
   optionCard: {
     backgroundColor: "rgba(255,250,240,0.07)",
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
   optionText: {
     color: "#FFFAF0",
     fontSize: 16,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   optionTextActive: {
     color: "#071323",
@@ -543,8 +543,8 @@ const styles = StyleSheet.create({
   },
   resultTitle: {
     color: "#FFFAF0",
-    fontSize: 32,
-    fontWeight: "900",
+    fontSize: 31,
+    fontWeight: "800",
     lineHeight: 35,
     marginTop: 10,
   },
@@ -590,7 +590,7 @@ const styles = StyleSheet.create({
   brewTitle: {
     color: "#071323",
     fontSize: 20,
-    fontWeight: "900",
+    fontWeight: "800",
     lineHeight: 24,
     marginTop: 8,
   },
@@ -604,9 +604,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#FFFAF0",
     borderRadius: 999,
-    marginTop: 16,
-    paddingVertical: 13,
-    width: 198,
+    marginTop: 15,
+    paddingVertical: 14,
+    width: 208,
   },
   primaryButtonText: {
     color: "#071323",

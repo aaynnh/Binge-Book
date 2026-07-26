@@ -187,6 +187,22 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {!profileReady ? (
+          <TouchableOpacity
+            activeOpacity={0.86}
+            onPress={openEditProfile}
+            style={[styles.finishProfilePrompt, { backgroundColor: sectionBackground }]}>
+            <View style={styles.finishProfileIcon}>
+              <Ionicons name="person-add-outline" size={20} color="#071323" />
+            </View>
+            <View style={styles.finishProfileCopy}>
+              <Text style={styles.finishProfileTitle}>Finish your profile</Text>
+              <Text style={styles.finishProfileDetail}>Add your name, bio, socials, and reading goal whenever you are ready.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="rgba(7,19,35,0.42)" />
+          </TouchableOpacity>
+        ) : null}
+
         <View style={[styles.streakBanner, { backgroundColor: sectionBackground }]}>
           <View style={[styles.streakIcon, progress.streak > 0 && styles.streakIconActive]}>
             <Ionicons name="flame" size={24} color={progress.streak > 0 ? "#D8AD55" : "rgba(7,19,35,0.34)"} />
@@ -541,6 +557,39 @@ const styles = StyleSheet.create({
     height: 1,
     marginTop: 18,
     width: "100%",
+  },
+  finishProfilePrompt: {
+    alignItems: "center",
+    borderRadius: 18,
+    flexDirection: "row",
+    gap: 11,
+    marginTop: 12,
+    maxWidth: 390,
+    padding: 14,
+    width: "100%",
+  },
+  finishProfileIcon: {
+    alignItems: "center",
+    backgroundColor: "#F1D99D",
+    borderRadius: 999,
+    height: 40,
+    justifyContent: "center",
+    width: 40,
+  },
+  finishProfileCopy: {
+    flex: 1,
+  },
+  finishProfileTitle: {
+    color: "#071323",
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  finishProfileDetail: {
+    color: "rgba(7,19,35,0.56)",
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 15,
+    marginTop: 3,
   },
   statsRow: {
     alignItems: "center",

@@ -3,11 +3,12 @@ import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { useAppAppearance } from "@/services/appearance";
+import { findBookPreviewLink } from "@/services/booksApi";
 import {
   getReadingProgress,
   getSavedBooks,
@@ -37,6 +38,7 @@ export default function ReadingListScreen() {
   const [savedBooks, setSavedBooks] = useState<SavedBook[]>([]);
   const [progress, setProgress] = useState<ReadingProgress>({ completedSessions: 0, streak: 0, totalMinutes: 0, xp: 0 });
   const [activeFilter, setActiveFilter] = useState<ReadingStatus | "all">("all");
+  const [previewLoadingBookId, setPreviewLoadingBookId] = useState<string>();
   const themeStyles = useMemo(() => createThemeStyles(colors, isDark), [colors, isDark]);
 
   useFocusEffect(
@@ -68,9 +70,57 @@ export default function ReadingListScreen() {
     setSavedBooks(nextBooks);
   }
 
+  async function setStatusFromChip(book: SavedBook, status: ReadingStatus) {
+    if (status !== "reading") {
+      await setStatus(book.id, status);
+      return;
+    }
+
+    const startSession = async () => {
+      const nextBooks = await updateSavedBookStatus(book.id, "reading");
+      setSavedBooks(nextBooks);
+      router.push({
+        pathname: "/reading-mode",
+        params: { id: book.id, title: book.title },
+      } as never);
+    };
+
+    if (Platform.OS === "web") {
+      await startSession();
+      return;
+    }
+
+    Alert.alert("Start reading session?", "This moves the book to Reading and opens a focused 10-minute timer.", [
+      { style: "cancel", text: "Not now" },
+      { onPress: () => void startSession(), text: "Start session" },
+    ]);
+  }
+
   async function setRating(bookId: string, rating: number) {
     const nextBooks = await rateSavedBook(bookId, rating);
     setSavedBooks(nextBooks);
+  }
+
+  async function openFreeSample(book: SavedBook) {
+    setPreviewLoadingBookId(book.id);
+
+    try {
+      const preview = await findBookPreviewLink(book);
+
+      if (preview?.url) {
+        await Linking.openURL(preview.url);
+        return;
+      }
+
+      Alert.alert(
+        "No free sample found yet",
+        "This book does not currently expose a legal preview through Google Books or Open Library."
+      );
+    } catch {
+      Alert.alert("Could not open sample", "Try again in a moment.");
+    } finally {
+      setPreviewLoadingBookId(undefined);
+    }
   }
 
   return (
@@ -96,6 +146,20 @@ export default function ReadingListScreen() {
           <Text style={styles.statLabel}>minutes</Text>
         </View>
       </View>
+
+      <TouchableOpacity
+        activeOpacity={0.86}
+        onPress={() => router.push("/reading-mode" as never)}
+        style={styles.sessionBanner}>
+        <View style={styles.sessionIcon}>
+          <Ionicons name="timer-outline" size={19} color="#071323" />
+        </View>
+        <View style={styles.sessionCopy}>
+          <Text style={styles.sessionTitle}>Start a 10-minute session</Text>
+          <Text style={styles.sessionDetail}>Finish one timer to update streak and XP.</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color="rgba(7,19,35,0.42)" />
+      </TouchableOpacity>
 
       <View style={styles.filterRow}>
         {statusFilters.map((filter) => (
@@ -181,7 +245,7 @@ export default function ReadingListScreen() {
                       key={option.value}
                       onPress={(event) => {
                         event.stopPropagation();
-                        setStatus(book.id, option.value);
+                        void setStatusFromChip(book, option.value);
                       }}
                       style={[styles.statusChip, isActive && styles.statusChipActive]}>
                       <Text style={[styles.statusText, isActive && styles.statusTextActive]}>{option.label}</Text>
@@ -206,6 +270,18 @@ export default function ReadingListScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              <TouchableOpacity
+                activeOpacity={0.86}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  void openFreeSample(book);
+                }}
+                style={styles.sampleButton}>
+                <Ionicons name="book-outline" size={16} color="#071323" />
+                <Text style={styles.sampleButtonText}>
+                  {previewLoadingBookId === book.id ? "Finding sample..." : "Read free sample"}
+                </Text>
+              </TouchableOpacity>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -254,6 +330,42 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     maxWidth: 390,
     width: "100%",
+  },
+  sessionBanner: {
+    alignItems: "center",
+    alignSelf: "center",
+    backgroundColor: "#FFFFFF",
+    borderColor: "rgba(216,173,85,0.26)",
+    borderRadius: 18,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 11,
+    marginBottom: 12,
+    maxWidth: 390,
+    padding: 13,
+    width: "100%",
+  },
+  sessionIcon: {
+    alignItems: "center",
+    backgroundColor: "#F1D99D",
+    borderRadius: 999,
+    height: 38,
+    justifyContent: "center",
+    width: 38,
+  },
+  sessionCopy: {
+    flex: 1,
+  },
+  sessionTitle: {
+    color: "#071323",
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  sessionDetail: {
+    color: "rgba(7,19,35,0.56)",
+    fontSize: 11,
+    fontWeight: "700",
+    marginTop: 3,
   },
   statCard: {
     backgroundColor: "#FFFFFF",
@@ -449,6 +561,21 @@ const styles = StyleSheet.create({
   ratingRow: {
     flexDirection: "row",
     gap: 7,
+  },
+  sampleButton: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    backgroundColor: "#F1D99D",
+    borderRadius: 999,
+    flexDirection: "row",
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  sampleButtonText: {
+    color: "#071323",
+    fontSize: 12,
+    fontWeight: "900",
   },
 });
 

@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppBottomNav } from "@/components/AppBottomNav";
 import { completeReadingSession, getReadingProgress, type ReadingProgress } from "@/services/readingList";
 
 const sessionSeconds = 10 * 60;
@@ -128,12 +127,10 @@ export default function ReadingModeScreen() {
 
         {!isComplete ? (
           <TouchableOpacity activeOpacity={0.82} onPress={finishSession} style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Finish now for demo</Text>
+            <Text style={styles.secondaryButtonText}>Mark session complete</Text>
           </TouchableOpacity>
         ) : null}
       </View>
-
-      <AppBottomNav active="reading" />
     </SafeAreaView>
   );
 }

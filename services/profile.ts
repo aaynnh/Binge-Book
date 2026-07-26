@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const profileKey = "bingebook.profile.v1";
+const profileSetupCompleteKey = "bingebook.profileSetupComplete.v1";
 
 export type ReaderProfile = {
   age?: string;
@@ -61,6 +62,18 @@ export async function saveProfile(profile: ReaderProfile) {
 
   await AsyncStorage.setItem(profileKey, JSON.stringify(cleanProfile));
   return cleanProfile;
+}
+
+export async function hasCompletedProfileSetup(profile?: ReaderProfile) {
+  if (profile && isProfileComplete(profile)) {
+    return true;
+  }
+
+  return (await AsyncStorage.getItem(profileSetupCompleteKey)) === "true";
+}
+
+export async function markProfileSetupComplete() {
+  await AsyncStorage.setItem(profileSetupCompleteKey, "true");
 }
 
 function cleanHandle(handle: string | undefined) {

@@ -15,15 +15,17 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ProfileAvatarPicker } from "@/components/ProfileAvatarPicker";
-import { defaultProfile, getProfile, saveProfile, type ReaderProfile } from "@/services/profile";
+import { defaultProfile, getProfile, markProfileSetupComplete, saveProfile, type ReaderProfile } from "@/services/profile";
 
 const readingLevels = ["Beginner", "Casual", "Binge reader"];
-const genreOptions = ["Mystery", "Romance", "Fantasy", "Psychology", "YA", "Cozy", "Sci-fi", "BookTok"];
 
 export default function ProfileSetupScreen() {
   const params = useLocalSearchParams<{ returnTo?: string }>();
+  const isEditingProfile = params.returnTo === "profile";
   const [profile, setProfile] = useState<ReaderProfile>(defaultProfile);
-  const [statusMessage, setStatusMessage] = useState("Build your reader profile before the taste scan.");
+  const [statusMessage, setStatusMessage] = useState(
+    isEditingProfile ? "Update any details you want visible on your profile." : "Photo is optional. Your taste check comes next."
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -50,23 +52,16 @@ export default function ProfileSetupScreen() {
     await saveProfile(nextProfile);
   }
 
-  function toggleGenre(genre: string) {
-    const nextGenres = profile.favoriteGenres.includes(genre)
-      ? profile.favoriteGenres.filter((item) => item !== genre)
-      : [...profile.favoriteGenres, genre];
-
-    updateProfile({ favoriteGenres: nextGenres });
-  }
-
   async function continueFlow() {
-    if (!profile.displayName.trim() || !profile.username.trim()) {
+    if (isEditingProfile && (!profile.displayName.trim() || !profile.username.trim())) {
       setStatusMessage("Name and username are needed to continue.");
       return;
     }
 
     await saveProfile(profile);
+    await markProfileSetupComplete();
 
-    if (params.returnTo === "profile") {
+    if (isEditingProfile) {
       router.replace("/(tabs)/profile" as never);
       return;
     }
@@ -85,9 +80,12 @@ export default function ProfileSetupScreen() {
 
           <View style={styles.header}>
             <Text style={styles.brand}>BingeBook</Text>
-            <Text style={styles.title}>{params.returnTo === "profile" ? "Edit profile" : "Build your profile"}</Text>
+            {!isEditingProfile ? <ProgressDots activeIndex={0} total={6} /> : null}
+            <Text style={styles.title}>{isEditingProfile ? "Edit profile" : "Add a photo, or skip"}</Text>
             <Text style={styles.subtitle}>
-              A few basics help us make the app feel personal before your book taste quiz.
+              {isEditingProfile
+                ? "This is where your public reader details live. Change only what you want to share."
+                : "You can finish your profile later. For now, we only need enough to get you to your first book stack."}
             </Text>
           </View>
 
@@ -99,168 +97,155 @@ export default function ProfileSetupScreen() {
               uri={profile.avatarUri}
             />
             <View style={styles.avatarCopy}>
-              <Text style={styles.avatarTitle}>Your main photo</Text>
-              <Text style={styles.avatarSubtitle}>Take a new photo or choose one from your gallery.</Text>
+              <Text style={styles.avatarTitle}>{isEditingProfile ? "Your main photo" : "Optional profile photo"}</Text>
+              <Text style={styles.avatarSubtitle}>
+                {isEditingProfile ? "Take a new photo or choose one from your gallery." : "Add one now or skip straight to the taste check."}
+              </Text>
             </View>
           </View>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Basic info</Text>
-            <TextInput
-              onChangeText={(displayName) => updateProfile({ displayName })}
-              placeholder="Name"
-              placeholderTextColor="rgba(255,250,240,0.42)"
-              style={styles.input}
-              value={profile.displayName}
-            />
-            <TextInput
-              autoCapitalize="none"
-              onChangeText={(username) => updateProfile({ username })}
-              placeholder="Username"
-              placeholderTextColor="rgba(255,250,240,0.42)"
-              style={styles.input}
-              value={profile.username}
-            />
-            <View style={styles.splitRow}>
-              <TextInput
-                keyboardType="number-pad"
-                onChangeText={(age) => updateProfile({ age })}
-                placeholder="Age"
-                placeholderTextColor="rgba(255,250,240,0.42)"
-                style={[styles.input, styles.splitInput]}
-                value={profile.age}
-              />
-              <TextInput
-                onChangeText={(pronouns) => updateProfile({ pronouns })}
-                placeholder="Pronouns"
-                placeholderTextColor="rgba(255,250,240,0.42)"
-                style={[styles.input, styles.splitInput]}
-                value={profile.pronouns}
-              />
-            </View>
-            <TextInput
-              onChangeText={(city) => updateProfile({ city })}
-              placeholder="City"
-              placeholderTextColor="rgba(255,250,240,0.42)"
-              style={styles.input}
-              value={profile.city}
-            />
-            <TextInput
-              maxLength={180}
-              multiline
-              numberOfLines={4}
-              onChangeText={(bio) => updateProfile({ bio })}
-              placeholder="A short bio: what you read, love, or always recommend"
-              placeholderTextColor="rgba(255,250,240,0.42)"
-              style={[styles.input, styles.bioInput]}
-              textAlignVertical="top"
-              value={profile.bio}
-            />
-            <Text style={styles.characterCount}>{profile.bio?.length ?? 0}/180</Text>
-          </View>
+          {isEditingProfile ? (
+            <>
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Basic info</Text>
+                <TextInput
+                  onChangeText={(displayName) => updateProfile({ displayName })}
+                  placeholder="Name"
+                  placeholderTextColor="rgba(255,250,240,0.42)"
+                  style={styles.input}
+                  value={profile.displayName}
+                />
+                <TextInput
+                  autoCapitalize="none"
+                  onChangeText={(username) => updateProfile({ username })}
+                  placeholder="Username"
+                  placeholderTextColor="rgba(255,250,240,0.42)"
+                  style={styles.input}
+                  value={profile.username}
+                />
+                <View style={styles.splitRow}>
+                  <TextInput
+                    keyboardType="number-pad"
+                    onChangeText={(age) => updateProfile({ age })}
+                    placeholder="Age"
+                    placeholderTextColor="rgba(255,250,240,0.42)"
+                    style={[styles.input, styles.splitInput]}
+                    value={profile.age}
+                  />
+                  <TextInput
+                    onChangeText={(pronouns) => updateProfile({ pronouns })}
+                    placeholder="Pronouns"
+                    placeholderTextColor="rgba(255,250,240,0.42)"
+                    style={[styles.input, styles.splitInput]}
+                    value={profile.pronouns}
+                  />
+                </View>
+                <TextInput
+                  onChangeText={(city) => updateProfile({ city })}
+                  placeholder="City"
+                  placeholderTextColor="rgba(255,250,240,0.42)"
+                  style={styles.input}
+                  value={profile.city}
+                />
+                <TextInput
+                  maxLength={180}
+                  multiline
+                  numberOfLines={4}
+                  onChangeText={(bio) => updateProfile({ bio })}
+                  placeholder="A short bio: what you read, love, or always recommend"
+                  placeholderTextColor="rgba(255,250,240,0.42)"
+                  style={[styles.input, styles.bioInput]}
+                  textAlignVertical="top"
+                  value={profile.bio}
+                />
+                <Text style={styles.characterCount}>{profile.bio?.length ?? 0}/180</Text>
+              </View>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Social IDs</Text>
-            <Text style={styles.cardHint}>Optional. Add only the accounts you want visible on your reader profile.</Text>
-            <View style={styles.socialInputRow}>
-              <Ionicons name="logo-instagram" size={20} color="#F1D99D" />
-              <Text style={styles.handlePrefix}>@</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={(instagram) => updateProfile({ instagram })}
-                placeholder="Instagram"
-                placeholderTextColor="rgba(255,250,240,0.42)"
-                style={styles.socialInput}
-                value={profile.instagram}
-              />
-            </View>
-            <View style={styles.socialInputRow}>
-              <Ionicons name="logo-snapchat" size={20} color="#F1D99D" />
-              <Text style={styles.handlePrefix}>@</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={(snapchat) => updateProfile({ snapchat })}
-                placeholder="Snapchat"
-                placeholderTextColor="rgba(255,250,240,0.42)"
-                style={styles.socialInput}
-                value={profile.snapchat}
-              />
-            </View>
-            <View style={styles.socialInputRow}>
-              <Ionicons name="logo-discord" size={20} color="#F1D99D" />
-              <Text style={styles.handlePrefix}>@</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={(discord) => updateProfile({ discord })}
-                placeholder="Discord"
-                placeholderTextColor="rgba(255,250,240,0.42)"
-                style={styles.socialInput}
-                value={profile.discord}
-              />
-            </View>
-          </View>
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Social IDs</Text>
+                <Text style={styles.cardHint}>Optional. Add only the accounts you want visible on your reader profile.</Text>
+                <View style={styles.socialInputRow}>
+                  <Ionicons name="logo-instagram" size={20} color="#F1D99D" />
+                  <Text style={styles.handlePrefix}>@</Text>
+                  <TextInput
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={(instagram) => updateProfile({ instagram })}
+                    placeholder="Instagram"
+                    placeholderTextColor="rgba(255,250,240,0.42)"
+                    style={styles.socialInput}
+                    value={profile.instagram}
+                  />
+                </View>
+                <View style={styles.socialInputRow}>
+                  <Ionicons name="logo-snapchat" size={20} color="#F1D99D" />
+                  <Text style={styles.handlePrefix}>@</Text>
+                  <TextInput
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={(snapchat) => updateProfile({ snapchat })}
+                    placeholder="Snapchat"
+                    placeholderTextColor="rgba(255,250,240,0.42)"
+                    style={styles.socialInput}
+                    value={profile.snapchat}
+                  />
+                </View>
+                <View style={styles.socialInputRow}>
+                  <Ionicons name="logo-discord" size={20} color="#F1D99D" />
+                  <Text style={styles.handlePrefix}>@</Text>
+                  <TextInput
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onChangeText={(discord) => updateProfile({ discord })}
+                    placeholder="Discord"
+                    placeholderTextColor="rgba(255,250,240,0.42)"
+                    style={styles.socialInput}
+                    value={profile.discord}
+                  />
+                </View>
+              </View>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Reader basics</Text>
-            <View style={styles.segmentRow}>
-              {readingLevels.map((level) => {
-                const isActive = profile.readingLevel === level;
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Reader settings</Text>
+                <View style={styles.segmentRow}>
+                  {readingLevels.map((level) => {
+                    const isActive = profile.readingLevel === level;
 
-                return (
-                  <TouchableOpacity
-                    activeOpacity={0.84}
-                    key={level}
-                    onPress={() => updateProfile({ readingLevel: level })}
-                    style={[styles.segment, isActive && styles.segmentActive]}>
-                    <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>{level}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                    return (
+                      <TouchableOpacity
+                        activeOpacity={0.84}
+                        key={level}
+                        onPress={() => updateProfile({ readingLevel: level })}
+                        style={[styles.segment, isActive && styles.segmentActive]}>
+                        <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>{level}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
 
-            <Text style={styles.smallLabel}>Weekly reading goal</Text>
-            <View style={styles.goalRow}>
-              {["2", "3", "5", "7"].map((goal) => {
-                const isActive = profile.weeklyGoal === goal;
+                <Text style={styles.smallLabel}>Weekly reading goal</Text>
+                <View style={styles.goalRow}>
+                  {["2", "3", "5", "7"].map((goal) => {
+                    const isActive = profile.weeklyGoal === goal;
 
-                return (
-                  <TouchableOpacity
-                    activeOpacity={0.84}
-                    key={goal}
-                    onPress={() => updateProfile({ weeklyGoal: goal })}
-                    style={[styles.goalChip, isActive && styles.goalChipActive]}>
-                    <Text style={[styles.goalText, isActive && styles.goalTextActive]}>{goal} days</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Favorite shelves</Text>
-            <View style={styles.genreGrid}>
-              {genreOptions.map((genre) => {
-                const isActive = profile.favoriteGenres.includes(genre);
-
-                return (
-                  <TouchableOpacity
-                    activeOpacity={0.84}
-                    key={genre}
-                    onPress={() => toggleGenre(genre)}
-                    style={[styles.genreChip, isActive && styles.genreChipActive]}>
-                    <Text style={[styles.genreText, isActive && styles.genreTextActive]}>{genre}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
+                    return (
+                      <TouchableOpacity
+                        activeOpacity={0.84}
+                        key={goal}
+                        onPress={() => updateProfile({ weeklyGoal: goal })}
+                        style={[styles.goalChip, isActive && styles.goalChipActive]}>
+                        <Text style={[styles.goalText, isActive && styles.goalTextActive]}>{goal} days</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            </>
+          ) : null}
 
           <TouchableOpacity activeOpacity={0.88} onPress={continueFlow} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>
-              {params.returnTo === "profile" ? "Save profile" : "Continue to taste quiz"}
+              {isEditingProfile ? "Save profile" : profile.avatarUri ? "Continue to taste check" : "Skip for now"}
             </Text>
             <Ionicons name="chevron-forward" size={18} color="#071323" />
           </TouchableOpacity>
@@ -269,6 +254,16 @@ export default function ProfileSetupScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function ProgressDots({ activeIndex, total }: { activeIndex: number; total: number }) {
+  return (
+    <View style={styles.progressRow}>
+      {Array.from({ length: total }, (_, index) => (
+        <View key={index} style={[styles.progressDot, index <= activeIndex && styles.progressDotActive]} />
+      ))}
+    </View>
   );
 }
 
@@ -319,6 +314,20 @@ const styles = StyleSheet.create({
     color: "#F1D99D",
     fontSize: 14,
     fontWeight: "900",
+  },
+  progressRow: {
+    flexDirection: "row",
+    gap: 7,
+    marginTop: 12,
+  },
+  progressDot: {
+    backgroundColor: "rgba(255,250,240,0.16)",
+    borderRadius: 999,
+    height: 6,
+    width: 24,
+  },
+  progressDotActive: {
+    backgroundColor: "#F1D99D",
   },
   title: {
     color: "#FFFAF0",

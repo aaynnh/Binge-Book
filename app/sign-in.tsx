@@ -22,7 +22,7 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("Choose a real sign-in method.");
+  const [statusMessage, setStatusMessage] = useState("Choose how you want to continue.");
 
   async function handleProvider(provider: OAuthProvider) {
     setMode(provider);
@@ -33,7 +33,7 @@ export default function SignInScreen() {
       await signInWithOAuth(provider);
       router.replace("/profile-setup");
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : "Authentication failed.");
+      setStatusMessage(error instanceof Error ? error.message : "We could not complete sign in.");
     } finally {
       setIsLoading(false);
     }
@@ -47,7 +47,7 @@ export default function SignInScreen() {
       await signInWithEmail(email, password);
       router.replace("/profile-setup");
     } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : "Email sign in failed.");
+      setStatusMessage(error instanceof Error ? error.message : "We could not sign you in with email.");
     } finally {
       setIsLoading(false);
     }
@@ -76,7 +76,7 @@ export default function SignInScreen() {
               disabled={isLoading}
               onPress={() => {
                 setMode("apple");
-                setStatusMessage("Apple selected. Tap the sign-in button to continue.");
+                setStatusMessage("Continue with Apple when you are ready.");
               }}
               style={[styles.providerButton, mode === "apple" && styles.providerButtonActive]}>
               <View style={[styles.providerIcon, mode === "apple" && styles.providerIconActive]}>
@@ -94,7 +94,7 @@ export default function SignInScreen() {
               disabled={isLoading}
               onPress={() => {
                 setMode("google");
-                setStatusMessage("Google selected. Tap the sign-in button to continue.");
+                setStatusMessage("Continue with Google when you are ready.");
               }}
               style={[styles.providerButton, mode === "google" && styles.providerButtonActive]}>
               <View style={[styles.providerIcon, mode === "google" && styles.providerIconActive]}>
@@ -112,7 +112,7 @@ export default function SignInScreen() {
               disabled={isLoading}
               onPress={() => {
                 setMode("password");
-                setStatusMessage("Email selected. Enter your details to continue.");
+                setStatusMessage("Enter your email and password to continue.");
               }}
               style={[styles.providerButton, mode === "password" && styles.providerButtonActive]}>
               <View style={[styles.providerIcon, mode === "password" && styles.providerIconActive]}>
@@ -151,9 +151,9 @@ export default function SignInScreen() {
               </View>
             ) : (
               <View style={styles.readyPanel}>
-                <Text style={styles.readyLabel}>{mode} sign-in selected</Text>
+                <Text style={styles.readyLabel}>Continue with {mode}</Text>
                 <Text style={styles.readyCopy}>
-                  {isLoading ? "Opening secure OAuth..." : "Tap the sign-in button once when you are ready."}
+                  {isLoading ? "Opening a secure sign-in window..." : "You will return to BingeBook after signing in."}
                 </Text>
                 {isLoading ? <ActivityIndicator color="#F1D99D" style={styles.panelLoader} /> : null}
               </View>
@@ -165,7 +165,7 @@ export default function SignInScreen() {
               onPress={mode === "password" ? handleEmailSignin : () => handleProvider(mode)}
               style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}>
               <Text style={styles.primaryButtonText}>
-                {isLoading ? "Working..." : mode === "password" ? "Sign in" : `Sign in with ${mode}`}
+                {isLoading ? "Opening..." : mode === "password" ? "Sign in" : `Sign in with ${mode}`}
               </Text>
             </TouchableOpacity>
 

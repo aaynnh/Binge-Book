@@ -8,7 +8,7 @@ import { useAppAppearance } from "@/services/appearance";
 import { getProfile } from "@/services/profile";
 
 type AppBottomNavProps = {
-  active: "discover" | "list" | "profile" | "reading";
+  active: "discover" | "list" | "profile";
   profileAvatarUri?: string;
 };
 
@@ -30,12 +30,6 @@ const navItems = [
     id: "list" as const,
     label: "My List",
     path: "/(tabs)/list" as const,
-  },
-  {
-    icon: "timer-outline" as const,
-    id: "reading" as const,
-    label: "10 min",
-    path: "/reading-mode" as const,
   },
 ];
 
@@ -117,7 +111,6 @@ function activeIcon(icon: keyof typeof Ionicons.glyphMap) {
     "albums-outline": "albums",
     "bookmark-outline": "bookmark",
     "person-outline": "person",
-    "timer-outline": "timer",
   };
 
   return filledIcons[icon] ?? icon;

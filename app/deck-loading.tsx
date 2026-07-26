@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadingBookAnimation } from "@/components/LoadingBookAnimation";
 import { useAppAppearance } from "@/services/appearance";
 
-const postQuizLoadingTime = 5000;
+const postQuizLoadingTime = 6000;
 const returningReaderLoadingTime = 2800;
 
 export default function DeckLoadingScreen() {
@@ -35,12 +35,12 @@ export default function DeckLoadingScreen() {
       <Text style={[styles.brand, { color: colors.text }]}>BingeBook</Text>
       <LoadingBookAnimation />
       <Text style={[styles.title, { color: colors.text }]}>
-        {isReturningReader ? "Freshly brewing your taste" : "Brewing your suggestions"}
+        {isReturningReader ? "Preparing your shelf" : "Arranging your first stack"}
       </Text>
       <Text style={[styles.copy, { color: colors.mutedText }]}>
         {isReturningReader
-          ? "Pulling your saved preferences into a fresh swipe stack."
-          : "Hang tight. We’re blending your quiz picks into a fresh stack made for your mood."}
+          ? "Your saved reader profile is setting up a fresh swipe stack."
+          : "Give us a moment while your first shelf falls into place."}
       </Text>
     </SafeAreaView>
   );
@@ -56,12 +56,12 @@ const styles = StyleSheet.create({
   },
   brand: {
     fontSize: 34,
-    fontWeight: "900",
+    fontWeight: "800",
     marginBottom: 20,
   },
   title: {
     fontSize: 30,
-    fontWeight: "900",
+    fontWeight: "800",
     lineHeight: 35,
     marginTop: 22,
     textAlign: "center",
