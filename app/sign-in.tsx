@@ -22,7 +22,7 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("Choose a real sign-in method.");
+  const [statusMessage, setStatusMessage] = useState("Sign in with your email, or use Apple or Google.");
 
   async function handleProvider(provider: OAuthProvider) {
     setMode(provider);
@@ -67,10 +67,75 @@ export default function SignInScreen() {
           <View style={styles.header}>
             <Text style={styles.brand}>BingeBook</Text>
             <Text style={styles.title}>Welcome back</Text>
-            <Text style={styles.subtitle}>Choose a sign-in method to continue.</Text>
+            <Text style={styles.subtitle}>Sign in with your email to pick up where you left off.</Text>
           </View>
 
           <View style={styles.card}>
+            <TouchableOpacity
+              activeOpacity={0.88}
+              disabled={isLoading}
+              onPress={() => {
+                setMode("password");
+                setStatusMessage("Email selected. Enter your details to continue.");
+              }}
+              style={[styles.providerButton, mode === "password" && styles.providerButtonActive]}>
+              <View style={[styles.providerIcon, mode === "password" && styles.providerIconActive]}>
+                <Text
+                  style={[styles.providerIconText, mode === "password" && styles.providerIconTextActive]}>
+                  @
+                </Text>
+              </View>
+              <Text style={[styles.providerText, mode === "password" && styles.providerTextActive]}>
+                Continue with email
+              </Text>
+              <Text style={[styles.recommended, mode === "password" && styles.recommendedActive]}>Recommended</Text>
+            </TouchableOpacity>
+
+            {mode === "password" ? (
+              <View style={styles.formPanel}>
+                <Text style={styles.label}>Email</Text>
+                <TextInput
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  onChangeText={setEmail}
+                  placeholder="maya@bingebook.app"
+                  placeholderTextColor="rgba(255,250,240,0.44)"
+                  style={styles.input}
+                  value={email}
+                />
+
+                <Text style={styles.label}>Password</Text>
+                <TextInput
+                  onChangeText={setPassword}
+                  placeholder="Password"
+                  placeholderTextColor="rgba(255,250,240,0.44)"
+                  secureTextEntry
+                  style={styles.input}
+                  value={password}
+                />
+              </View>
+            ) : null}
+
+            {mode === "password" ? (
+              <>
+            <TouchableOpacity
+                activeOpacity={0.88}
+                disabled={isLoading}
+                onPress={handleEmailSignin}
+                style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}>
+                <Text style={styles.primaryButtonText}>
+                  {isLoading ? "Working..." : "Sign in"}
+                </Text>
+              </TouchableOpacity>
+              </>
+            ) : null}
+
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
             <TouchableOpacity
               activeOpacity={0.88}
               disabled={isLoading}
@@ -107,49 +172,7 @@ export default function SignInScreen() {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.88}
-              disabled={isLoading}
-              onPress={() => {
-                setMode("password");
-                setStatusMessage("Email selected. Enter your details to continue.");
-              }}
-              style={[styles.providerButton, mode === "password" && styles.providerButtonActive]}>
-              <View style={[styles.providerIcon, mode === "password" && styles.providerIconActive]}>
-                <Text
-                  style={[styles.providerIconText, mode === "password" && styles.providerIconTextActive]}>
-                  @
-                </Text>
-              </View>
-              <Text style={[styles.providerText, mode === "password" && styles.providerTextActive]}>
-                Email
-              </Text>
-            </TouchableOpacity>
-
-            {mode === "password" ? (
-              <View style={styles.formPanel}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  onChangeText={setEmail}
-                  placeholder="maya@bingebook.app"
-                  placeholderTextColor="rgba(255,250,240,0.44)"
-                  style={styles.input}
-                  value={email}
-                />
-
-                <Text style={styles.label}>Password</Text>
-                <TextInput
-                  onChangeText={setPassword}
-                  placeholder="Password"
-                  placeholderTextColor="rgba(255,250,240,0.44)"
-                  secureTextEntry
-                  style={styles.input}
-                  value={password}
-                />
-              </View>
-            ) : (
+            {mode !== "password" ? (
               <View style={styles.readyPanel}>
                 <Text style={styles.readyLabel}>{mode} sign-in selected</Text>
                 <Text style={styles.readyCopy}>
@@ -157,17 +180,23 @@ export default function SignInScreen() {
                 </Text>
                 {isLoading ? <ActivityIndicator color="#F1D99D" style={styles.panelLoader} /> : null}
               </View>
-            )}
+            ) : null}
 
+            {mode !== "password" ? (
+              <>
             <TouchableOpacity
-              activeOpacity={0.88}
-              disabled={isLoading}
-              onPress={mode === "password" ? handleEmailSignin : () => handleProvider(mode)}
-              style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}>
-              <Text style={styles.primaryButtonText}>
-                {isLoading ? "Working..." : mode === "password" ? "Sign in" : `Sign in with ${mode}`}
-              </Text>
-            </TouchableOpacity>
+                activeOpacity={0.88}
+                disabled={isLoading}
+                onPress={() => handleProvider(mode)}
+                style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}>
+                <Text style={styles.primaryButtonText}>
+                  {isLoading ? "Working..." : `Sign in with ${mode === "apple" ? "Apple" : "Google"}`}
+                </Text>
+              </TouchableOpacity>
+              </>
+            ) : null}
+
+
 
             <TouchableOpacity
               activeOpacity={0.88}
@@ -291,9 +320,35 @@ const styles = StyleSheet.create({
   providerTextActive: {
     color: "#071323",
   },
+  recommended: {
+    color: "#F1D99D",
+    fontSize: 10,
+    fontWeight: "900",
+    textTransform: "uppercase",
+  },
+  recommendedActive: {
+    color: "#8A6A1F",
+  },
+  divider: {
+    alignItems: "center",
+    flexDirection: "row",
+    marginVertical: 12,
+  },
+  dividerLine: {
+    backgroundColor: "rgba(255,250,240,0.14)",
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    color: "rgba(255,250,240,0.5)",
+    fontSize: 11,
+    fontWeight: "800",
+    marginHorizontal: 10,
+  },
   formPanel: {
     backgroundColor: "rgba(7,19,35,0.58)",
     borderRadius: 19,
+    marginBottom: 4,
     marginTop: 4,
     padding: 13,
   },

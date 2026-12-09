@@ -18,9 +18,9 @@ import { signInWithOAuth, signUpWithEmail, type OAuthProvider } from "@/services
 type AuthMode = "apple" | "google" | "email";
 
 const authOptions: { id: AuthMode; label: string; icon: string }[] = [
+  { id: "email", label: "Continue with email · Recommended", icon: "@" },
   { id: "apple", label: "Continue with Apple", icon: "A" },
   { id: "google", label: "Continue with Google", icon: "G" },
-  { id: "email", label: "Continue with email", icon: "@" },
 ];
 
 const authCopy = {
@@ -85,7 +85,7 @@ export default function CreateAccountScreen() {
           <View style={styles.header}>
             <Text style={styles.brand}>BingeBook</Text>
             <Text style={styles.title}>Create account</Text>
-            <Text style={styles.subtitle}>Choose how you want to start your reading deck.</Text>
+            <Text style={styles.subtitle}>Sign up with your email to start your reading deck.</Text>
           </View>
 
           <View style={styles.card}>
